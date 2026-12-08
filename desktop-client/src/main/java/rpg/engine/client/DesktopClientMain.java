@@ -267,12 +267,12 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
         double cx = w / 2.0, cy = h / 2.0;
 
         String appTitle = "openRPGator";
-        renderer.uiText(null, cx - renderer.uiTextWidth(null, appTitle, 36f) / 2, cy - 160, appTitle, 36f, 0.92f, 0.82f, 0.34f);
+        renderer.uiTextBold(null, cx - renderer.uiTextWidth(null, appTitle, 34f, true) / 2, cy - 160, appTitle, 34f, 0.94f, 0.84f, 0.36f);
         String subtitle = "Desktop Client";
-        renderer.uiText(null, cx - renderer.uiTextWidth(null, subtitle, 15f) / 2, cy - 108, subtitle, 15f, 0.65f, 0.67f, 0.72f);
+        renderer.uiText(null, cx - renderer.uiTextWidth(null, subtitle, 14.5f) / 2, cy - 110, subtitle, 14.5f, 0.68f, 0.71f, 0.78f);
 
         String nameLine = "Name: " + playerName;
-        renderer.uiText(null, cx - renderer.uiTextWidth(null, nameLine, 13.5f) / 2, cy - 78, nameLine, 13.5f, 0.56f, 0.58f, 0.64f);
+        renderer.uiText(null, cx - renderer.uiTextWidth(null, nameLine, 13.5f) / 2, cy - 82, nameLine, 13.5f, 0.58f, 0.61f, 0.68f);
 
         double bw = 300, bh = 40, gap = 50, startY = cy - 36;
 
@@ -366,10 +366,10 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
 
         double cx = w / 2.0;
         double top = 68;
-        renderer.uiText(null, cx - renderer.uiTextWidth(null, "Settings", 32f) / 2, top, "Settings", 32f, 0.92f, 0.82f, 0.34f);
+        renderer.uiTextBold(null, cx - renderer.uiTextWidth(null, "Settings", 30f, true) / 2, top, "Settings", 30f, 0.94f, 0.84f, 0.36f);
         String subtitle = "Local server uses the data/host folder automatically";
         renderer.uiText(null, cx - renderer.uiTextWidth(null, subtitle, 14f) / 2,
-                top + 48, subtitle, 14f, 0.65f, 0.67f, 0.72f);
+                top + 46, subtitle, 14f, 0.68f, 0.71f, 0.78f);
 
         SettingsField[] fields = { nameField, tickRateField };
         double fw = 560, fh = 42, fX = cx - fw / 2, fY = top + 100;
@@ -457,9 +457,9 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
         renderer.begin(w, h);
 
         double cx = w / 2.0, top = 44;
-        renderer.uiText(null, cx - renderer.uiTextWidth(null, "Controls", 32f) / 2, top, "Controls", 32f, 0.92f, 0.82f, 0.34f);
+        renderer.uiTextBold(null, cx - renderer.uiTextWidth(null, "Controls", 30f, true) / 2, top, "Controls", 30f, 0.94f, 0.84f, 0.36f);
         String hint = "Click a row, then press a key to rebind. Arrows always move too. Esc closes this screen.";
-        renderer.uiText(null, cx - renderer.uiTextWidth(null, hint, 13.5f) / 2, top + 46, hint, 13.5f, 0.65f, 0.67f, 0.72f);
+        renderer.uiText(null, cx - renderer.uiTextWidth(null, hint, 13.5f) / 2, top + 44, hint, 13.5f, 0.68f, 0.71f, 0.78f);
 
         Action[] actions = Action.values();
         double fw = 560, fh = 34, fX = cx - fw / 2, fY = top + 78, gap = 44;
@@ -524,8 +524,8 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
         renderer.begin(w, h);
 
         double cx = w / 2.0, cy = h / 2.0;
-        renderer.uiText(null, cx - renderer.uiTextWidth(null, "openRPGator", 36f) / 2, cy - 108, "openRPGator", 36f, 0.92f, 0.82f, 0.34f);
-        renderer.uiText(null, cx - renderer.uiTextWidth(null, pakStatus, 15f) / 2, cy - 52, pakStatus, 15f, 0.72f, 0.78f, 0.84f);
+        renderer.uiTextBold(null, cx - renderer.uiTextWidth(null, "openRPGator", 34f, true) / 2, cy - 108, "openRPGator", 34f, 0.94f, 0.84f, 0.36f);
+        renderer.uiText(null, cx - renderer.uiTextWidth(null, pakStatus, 14.5f) / 2, cy - 52, pakStatus, 14.5f, 0.74f, 0.8f, 0.86f);
 
         double bw = 440, bh = 30, bx = cx - bw / 2, by = cy - 16;
         renderer.rect(bx, by, bw, bh, 0.1f, 0.12f, 0.16f, 0.95f);
@@ -687,8 +687,8 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
 
         // ── HUD (screen-space overlay) ───────────────────────────
         renderer.resetView();
-        double topBarH = 22;
-        float topBarPx = 12.5f;
+        double topBarH = 24;
+        float topBarPx = 13f;
         double topBarTextY = (topBarH - renderer.uiTextHeight(null, topBarPx)) / 2;
         String title = "openRPGator";
         if (localPlayerId.get() > 0) title += "  #" + localPlayerId.get();
@@ -730,7 +730,8 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
                     String s = wt.ref() >= 0 && wt.ref() < hudStrings.size() ? hudStrings.get(wt.ref()) : "";
                     if (!s.isEmpty()) {
                         float[] col = wt.color() != null ? wt.color() : new float[]{1, 1, 1};
-                        renderer.uiText(wt.font(), px, py, s, hudFontPx(wt.fontSize()), col[0], col[1], col[2]);
+                        boolean heading = wt.fontSize() >= 16f;
+                        renderer.uiText(wt.font(), px, py, s, hudFontPx(wt.fontSize()), heading, col[0], col[1], col[2], 1f);
                     }
                 }
                 case "button" -> {
@@ -747,10 +748,10 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
                     String label = wt.ref() >= 0 && wt.ref() < hudStrings.size() ? hudStrings.get(wt.ref())
                             : (wt.payload() != null && !wt.payload().isEmpty() ? wt.payload() : "");
                     if (!label.isEmpty()) {
-                        float btnPx = fitFontSize(wt.font(), label, Math.min(15f, hudFontPx(wt.fontSize())), pw - 12, 10f);
+                        float btnPx = fitFontSize(wt.font(), label, Math.min(14.5f, hudFontPx(wt.fontSize())), pw - 12, 11f);
                         double tw = renderer.uiTextWidth(wt.font(), label, btnPx);
                         double th = renderer.uiTextHeight(wt.font(), btnPx);
-                        renderer.uiText(wt.font(), px + (pw - tw) / 2, py + (ph - th) / 2, label, btnPx, 0.92f, 0.96f, 0.92f);
+                        renderer.uiText(wt.font(), px + (pw - tw) / 2, py + (ph - th) / 2, label, btnPx, 0.93f, 0.97f, 0.93f);
                     }
                 }
                 default -> { }
@@ -831,13 +832,13 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
         ActiveDialog d = activeDialog;
         if (d == null) return;
 
-        float bodyPx = 15.5f;
+        float bodyPx = 15f;
         double boxW = Math.max(420, Math.min(w - 80, 620));
-        double padX = 18, padTop = 18, padBottom = 16;
+        double padX = 20, padTop = 20, padBottom = 18;
         List<String> lines = wrapText(null, d.text(), bodyPx, boxW - padX * 2);
-        double lineH = renderer.uiTextHeight(null, bodyPx) + 3;
+        double lineH = renderer.uiTextHeight(null, bodyPx) + 6;
         int choices = d.choices().size();
-        double btnH = 34, btnGap = 8;
+        double btnH = 36, btnGap = 8;
         double choicesH = choices > 0 ? 14 + choices * btnH + (choices - 1) * btnGap : 0;
         double boxH = padTop + lines.size() * lineH + choicesH + padBottom;
         double boxX = (w - boxW) / 2.0;
@@ -888,7 +889,7 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
 
     // ── UI helpers ────────────────────────────────────────────────
     private static float hudFontPx(float rawSize) {
-        return Math.max(11f, Math.min(48f, rawSize * 1.3f));
+        return Math.max(12f, Math.min(48f, rawSize * 1.25f));
     }
 
     private float fitFontSize(String fontName, String text, float targetPx, double maxWidth, float minPx) {
