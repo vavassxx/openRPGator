@@ -43,11 +43,14 @@ public final class ServerConfig {
         }
 
         List<Path> maps = DataDir.listIn(hostDir, ".rmap");
+        List<Path> regions = DataDir.listIn(hostDir.resolve("regions"), ".rmap");
         Path map = null;
         if (maps.size() == 1) {
             map = maps.get(0);
         } else if (maps.isEmpty()) {
-            w.accept("No map in " + hostDir + " — server starts without a map");
+            if (regions.isEmpty()) {
+                w.accept("No map in " + hostDir + " — server starts without a map");
+            }
         } else {
             w.accept("Multiple maps in " + hostDir + "; using " + maps.get(0).getFileName());
             map = maps.get(0);
