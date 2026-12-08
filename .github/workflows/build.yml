@@ -71,7 +71,7 @@ jobs:
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
         with:
-          name: openRPGator-linux-${{ matrix.arch }}-${{ github.ref_name }}
+          name: openRPGator-linux-${{ matrix.arch }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref_name }}
           path: openRPGator-linux-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
 
@@ -120,7 +120,7 @@ jobs:
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: openRPGator-windows-${{ matrix.arch }}-${{ github.ref_name }}
+          name: openRPGator-windows-${{ matrix.arch }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref_name }}
           path: dist/openRPGator-windows-${{ matrix.arch }}*.zip
           if-no-files-found: error
 
@@ -173,7 +173,7 @@ jobs:
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: openRPGator-android-universal-${{ github.ref_name }}
+          name: openRPGator-android-universal-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref_name }}
           path: dist/openRPGator-android-universal.apk
           if-no-files-found: error
 
