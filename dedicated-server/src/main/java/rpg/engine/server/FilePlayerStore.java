@@ -17,15 +17,41 @@ public final class FilePlayerStore implements PlayerStore {
         try { Path p=file(key); if(!Files.isRegularFile(p)) return null; try (InputStream in = Files.newInputStream(p)) { return new String(in.readAllBytes(), StandardCharsets.UTF_8); } }
         catch(IOException e){ System.err.println("[save] load failed: "+e.getMessage()); return null; }
     }
+    private static final int MOVE_ATTEMPTS = 4;
+    private static final long MOVE_RETRY_MS = 25;
+
     @Override public synchronized void save(String key, String json) {
+        Path p = file(key);
+        Path tmp = dir.resolve(p.getFileName() + ".tmp");
         try {
-            Path p = file(key), tmp = dir.resolve(p.getFileName() + ".tmp");
             Files.writeString(tmp, json, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            moveWithRetry(tmp, p);
+        } catch (IOException e) {
+            try { Files.deleteIfExists(tmp); } catch (IOException ignored) { }
+            System.err.println("[save] write failed: " + e.getMessage());
+        }
+    }
+
+    private static void moveWithRetry(Path tmp, Path target) throws IOException {
+        IOException last = null;
+        for (int attempt = 0; attempt < MOVE_ATTEMPTS; attempt++) {
             try {
-                Files.move(tmp, p, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException | AccessDeniedException e) {
-                Files.move(tmp, p, StandardCopyOption.REPLACE_EXISTING);
+                try {
+                    Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                } catch (AtomicMoveNotSupportedException e) {
+                    Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+                }
+                return;
+            } catch (AccessDeniedException e) {
+                // On Windows NTFS, antivirus/indexer hooks can briefly hold a handle on the new .tmp or target file.
+                last = e;
+                try { Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING); return; }
+                catch (AccessDeniedException retryErr) { last = retryErr; }
+                if (attempt + 1 < MOVE_ATTEMPTS) {
+                    try { Thread.sleep(MOVE_RETRY_MS); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); throw last; }
+                }
             }
-        } catch (IOException e) { System.err.println("[save] write failed: " + e.getMessage()); }
+        }
+        throw last;
     }
 }
