@@ -52,7 +52,14 @@ try {
     $DistAbs = if ([System.IO.Path]::IsPathRooted($OutDir)) { $OutDir } else { Join-Path $RepoRoot $OutDir }
     New-Item -ItemType Directory -Force -Path $DistAbs | Out-Null
 
-    Write-Host "=== openRPGator Windows build ($Arch / $LwjglNatives) ===" -ForegroundColor Green
+    # Read project version dynamically from build.gradle (fallback 0.5.0)
+    $appVersion = "0.5.0"
+    $buildGradle = Get-Content (Join-Path $RepoRoot "build.gradle") -Raw
+    if ($buildGradle -match "version\s*=\s*'([0-9]+\.[0-9]+\.[0-9]+)'") {
+        $appVersion = $Matches[1]
+    }
+
+    Write-Host "=== openRPGator $appVersion Windows build ($Arch / $LwjglNatives) ===" -ForegroundColor Green
 
     function Invoke-Native([string]$Label, [scriptblock]$Cmd) {
         $prevPref = $ErrorActionPreference
@@ -148,12 +155,13 @@ try {
         $clientJar = (Get-ChildItem $jarInput -Filter "desktop-client-*.jar" | Select-Object -First 1).Name
         if (-not $clientJar) { throw "desktop-client JAR not found in $jarInput" }
 
-        # Build a slim custom JRE (~45 MB) with all modules needed by LWJGL, Swing, LuaJ, and networking
-        & jlink `
-            --add-modules "java.base,java.desktop,java.logging,java.management,java.naming,java.prefs,java.sql,java.xml,jdk.unsupported,jdk.crypto.ec" `
-            --strip-debug --no-man-pages --no-header-files --compress=zip-6 `
-            --output $runtimeDir
-        if ($LASTEXITCODE -ne 0) { throw "jlink failed ($LASTEXITCODE)" }
+        # Build a minimal custom JRE with all modules needed by LWJGL, Swing, LuaJ, and networking
+        Invoke-Native "jlink" {
+            & jlink `
+                --add-modules "java.base,java.desktop,java.logging,java.prefs,jdk.unsupported,jdk.crypto.ec" `
+                --strip-debug --no-man-pages --no-header-files --compress=zip-6 `
+                --output $runtimeDir
+        }
 
         # Secondary native .exe launcher definitions sharing the same runtime & app JARs
         $extraLaunchers = @{
@@ -167,8 +175,8 @@ try {
         $jpkgArgs = @(
             "--type", "app-image",
             "--dest", $imageOut,
-            "--name", "openRPGator",
-            "--app-version", "0.5.0",
+            "--name", "openRPGator-Client",
+            "--app-version", $appVersion,
             "--vendor", "openRPGator",
             "--input", $jarInput,
             "--main-jar", $clientJar,
@@ -196,17 +204,12 @@ try {
             $jpkgArgs += @("--add-launcher", "$($kv.Key)=$propFile")
         }
 
-        & jpackage @jpkgArgs
-        if ($LASTEXITCODE -ne 0) { throw "jpackage failed ($LASTEXITCODE)" }
+        Invoke-Native "jpackage" { & jpackage @jpkgArgs }
 
         $bundleName = "openRPGator-windows-$Arch"
         $bundleRoot = Join-Path $DistAbs $bundleName
         if (Test-Path $bundleRoot) { Remove-Item -Recurse -Force $bundleRoot }
-        Move-Item (Join-Path $imageOut "openRPGator") $bundleRoot
-
-        # Provide an explicit openRPGator-Client.exe alias alongside openRPGator.exe
-        Copy-Item -Force (Join-Path $bundleRoot "openRPGator.exe") (Join-Path $bundleRoot "openRPGator-Client.exe")
-        Copy-Item -Force (Join-Path $bundleRoot "app\openRPGator.cfg") (Join-Path $bundleRoot "app\openRPGator-Client.cfg")
+        Move-Item (Join-Path $imageOut "openRPGator-Client") $bundleRoot
 
         Copy-Item -Recurse -Force (Join-Path $RepoRoot "examples") (Join-Path $bundleRoot "examples")
         Copy-Item -Force (Join-Path $RepoRoot "packaging\windows\README-WINDOWS.txt") (Join-Path $bundleRoot "README-WINDOWS.txt")

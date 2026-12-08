@@ -11,7 +11,7 @@ editor, and `.pak` asset packer.
 No Java installation is required — the bundle ships with a trimmed Java 21 runtime shared across all
 launchers:
 
-- `openRPGator-Client.exe` (or `openRPGator.exe`) — Desktop OpenGL game client with built-in local server
+- `openRPGator-Client.exe` — Desktop OpenGL game client with built-in local server
 - `openRPGator-Server.exe` — Headless dedicated server CLI (UTF-8 console output)
 - `openRPGator-ServerAdmin.exe` — Native Windows graphical server admin console
 - `openRPGator-MapEditor.exe` — Desktop `.rmap` map & Lua editor
