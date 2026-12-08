@@ -118,7 +118,15 @@ public final class ServerAdminFrame extends JFrame {
     }
 
     private void refresh() {
-        Path dataDir = Path.of(dataDirField.getText());
+        Path dataDir;
+        try {
+            String raw = dataDirField.getText().trim();
+            dataDir = raw.isEmpty() ? DataDir.root() : Path.of(raw);
+        } catch (InvalidPathException e) {
+            hostInfo.setText("invalid data directory");
+            log("Invalid data directory: " + e.getMessage());
+            return;
+        }
         Path hostDir = dataDir.resolve("host");
         java.util.List<Path> regions = DataDir.listIn(hostDir.resolve("regions"), ".rmap");
         java.util.List<Path> maps = DataDir.listIn(hostDir, ".rmap");

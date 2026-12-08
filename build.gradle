@@ -42,10 +42,17 @@ subprojects {
 tasks.register('packageWindows', Exec) {
     group = 'distribution'
     description = 'Builds Windows portable (.zip) and native (.exe) distributions via scripts/build-windows.ps1'
+    doFirst {
+        if (!System.getProperty('os.name', '').toLowerCase(Locale.ROOT).contains('win')) {
+            throw new GradleException('packageWindows must be run on Windows.')
+        }
+    }
     def arch = providers.gradleProperty('windowsArch').orElse('x86_64').get()
     def portableOnly = providers.gradleProperty('portableOnly').isPresent()
+    def skipTests = providers.gradleProperty('skipTests').isPresent()
     def cmd = ['powershell', '-ExecutionPolicy', 'Bypass', '-File',
-               file('scripts/build-windows.ps1').absolutePath, '-Arch', arch, '-SkipTests']
+               file('scripts/build-windows.ps1').absolutePath, '-Arch', arch]
     if (portableOnly) cmd << '-PortableOnly'
+    if (skipTests) cmd << '-SkipTests'
     commandLine cmd
 }

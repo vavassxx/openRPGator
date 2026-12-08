@@ -212,11 +212,13 @@ public final class LwjglRenderer implements Renderer {
     @Override public void close() {
         if (closed) return;
         closed = true;
-        deleteTextures(tileTex);
-        deleteTextures(spriteTex);
+        if (window != 0) {
+            deleteTextures(tileTex);
+            deleteTextures(spriteTex);
+            for (TextTexture tt : textCache.values()) glDeleteTextures(tt.tex());
+        }
         tileTex = new int[0];
         spriteTex = new int[0];
-        for (TextTexture tt : textCache.values()) glDeleteTextures(tt.tex());
         textCache.clear();
         metricsGraphics.dispose();
         if (keyCb != null) keyCb.free();
