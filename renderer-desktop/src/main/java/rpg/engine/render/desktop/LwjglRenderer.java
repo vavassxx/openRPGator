@@ -67,7 +67,9 @@ public final class LwjglRenderer implements Renderer {
     private int[] spriteTexW = new int[0];
     private int[] spriteTexH = new int[0];
     private Map<String, Integer> spriteIndex = new HashMap<>();
+    private final Font defaultUiFont = new Font(Font.SANS_SERIF, Font.PLAIN, 14);
     private final Map<String, Font> uiFonts = new ConcurrentHashMap<>();
+    private volatile String activeServerFontName;
     private final Queue<String> invalidatedFonts = new ConcurrentLinkedQueue<>();
     private final Map<String, TextTexture> textCache = new LinkedHashMap<>(256, 0.75f, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<String, TextTexture> eldest) {
@@ -80,7 +82,8 @@ public final class LwjglRenderer implements Renderer {
     };
     private final BufferedImage metricsImage = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
     private final Graphics2D metricsGraphics = metricsImage.createGraphics();
-    private record TextTexture(int tex, int width, int height) {}
+    private record TextTexture(int tex, double width, double height) {}
+    private record ResolvedFont(Font font, String key) {}
 
     private GLFWWindowSizeCallback winSizeCb;
     private GLFWFramebufferSizeCallback fbSizeCb;
@@ -257,8 +260,57 @@ public final class LwjglRenderer implements Renderer {
         try {
             Font f = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(data));
             uiFonts.put(name, f);
+            activeServerFontName = name;
             invalidatedFonts.add(name);
         } catch (Exception e) { throw new IllegalArgumentException("Invalid font " + name, e); }
+    }
+
+    /** Clears server-streamed fonts on disconnect so client menus return cleanly to system sans-serif. */
+    public void clearServerUiFonts() {
+        activeServerFontName = null;
+        for (String name : uiFonts.keySet()) invalidatedFonts.add(name);
+        uiFonts.clear();
+    }
+
+    private ResolvedFont resolveUiFont(String fontName, String sampleText) {
+        Font chosen = null;
+        String key = "__default__";
+        if (fontName != null && !fontName.isEmpty()) {
+            Font exact = uiFonts.get(fontName);
+            if (exact != null) {
+                chosen = exact;
+                key = fontName;
+            }
+        }
+        if (chosen == null) {
+            String srv = activeServerFontName;
+            if (srv != null) {
+                Font serverFont = uiFonts.get(srv);
+                if (serverFont != null) {
+                    chosen = serverFont;
+                    key = srv;
+                }
+            }
+        }
+        if (chosen == null) {
+            chosen = defaultUiFont;
+            key = "__default__";
+        } else if (sampleText != null && !sampleText.isEmpty()
+                && chosen.canDisplayUpTo(sampleText) != -1
+                && defaultUiFont.canDisplayUpTo(sampleText) == -1) {
+            // Avoid missing-glyph boxes if a server bundles a subset TTF (e.g., Latin-only) and UI draws Cyrillic/symbols.
+            chosen = defaultUiFont;
+            key = "__default__";
+        }
+        return new ResolvedFont(chosen, key);
+    }
+
+    private double dpiScale() {
+        if (winW > 0 && fbw > 0) {
+            double s = (double) fbw / winW;
+            if (Double.isFinite(s)) return Math.max(1.0, Math.min(3.0, s));
+        }
+        return 1.0;
     }
 
     private void flushInvalidatedFonts() {
@@ -281,50 +333,118 @@ public final class LwjglRenderer implements Renderer {
         for (int id : ids) if (id != 0) glDeleteTextures(id);
     }
 
-    public void textWithFont(String fontName, double x, double y, String text, int scale, float r, float g, float b) {
-        Font base = uiFonts.get(fontName);
-        if (base == null) { text(x, y, text, scale, r, g, b); return; }
-        int pxSize = Math.max(1, scale * 8);
-        String key = fontName + "\u0000" + pxSize + "\u0000" + Integer.toHexString((Math.round(r*255)<<16)|(Math.round(g*255)<<8)|Math.round(b*255)) + "\u0000" + text;
+    /** Draws crisp anti-aliased UI text in logical pixels using the requested font, active server font, or system sans-serif. */
+    public void uiText(String fontName, double x, double y, String text, float pxSize, float r, float g, float b) {
+        uiText(fontName, x, y, text, pxSize, r, g, b, 1f);
+    }
+
+    /** Draws crisp anti-aliased UI text with alpha modulation (ideal for fading toasts and overlays). */
+    public void uiText(String fontName, double x, double y, String text, float pxSize, float r, float g, float b, float alpha) {
+        if (text == null || text.isEmpty() || alpha <= 0.005f) return;
+        if (text.indexOf('\n') >= 0) {
+            double lh = uiTextHeight(fontName, pxSize);
+            double cy = y;
+            for (String line : text.split("\n", -1)) {
+                if (!line.isEmpty()) {
+                    ResolvedFont rf = resolveUiFont(fontName, line);
+                    uiTextLine(rf.font(), rf.key(), x, cy, line, pxSize, r, g, b, alpha);
+                }
+                cy += lh;
+            }
+            return;
+        }
+        ResolvedFont rf = resolveUiFont(fontName, text);
+        uiTextLine(rf.font(), rf.key(), x, y, text, pxSize, r, g, b, alpha);
+    }
+
+    private void uiTextLine(Font base, String fontKey, double x, double y, String text, float pxSize,
+                            float r, float g, float b, float alpha) {
+        float clampedPx = Math.max(8f, Math.min(96f, pxSize));
+        double dpi = dpiScale();
+        int dpiPct = (int) Math.round(dpi * 100.0);
+        int pxKey = Math.round(clampedPx * 10f);
+        int rgb = ((Math.round(Math.max(0f, Math.min(1f, r)) * 255) & 0xFF) << 16)
+                | ((Math.round(Math.max(0f, Math.min(1f, g)) * 255) & 0xFF) << 8)
+                | (Math.round(Math.max(0f, Math.min(1f, b)) * 255) & 0xFF);
+        String key = fontKey + "\u0000" + pxKey + "\u0000" + dpiPct + "\u0000" + Integer.toHexString(rgb) + "\u0000" + text;
         TextTexture tt = textCache.get(key);
         if (tt == null) {
-            Font f = base.deriveFont((float)pxSize);
+            Font f = base.deriveFont((float) (clampedPx * dpi));
+            metricsGraphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             metricsGraphics.setFont(f);
             var fm = metricsGraphics.getFontMetrics();
-            int w = Math.max(1, fm.stringWidth(text) + 4), h = Math.max(1, fm.getHeight() + 4);
+            int pad = (int) Math.ceil(2.0 * dpi);
+            int w = Math.max(1, fm.stringWidth(text) + pad * 2);
+            int h = Math.max(1, fm.getHeight() + pad);
             BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
             Graphics2D g2 = img.createGraphics();
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
             g2.setFont(f);
-            g2.setColor(new Color(Math.round(r*255), Math.round(g*255), Math.round(b*255), 255));
-            g2.drawString(text, 2, 2 + g2.getFontMetrics().getAscent());
+            g2.setColor(new Color((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 255));
+            g2.drawString(text, pad, pad / 2 + g2.getFontMetrics().getAscent());
             g2.dispose();
             int tex = glGenTextures();
             glBindTexture(GL_TEXTURE_2D, tex);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
             ByteBuffer buf = BufferUtils.createByteBuffer(w * h * 4);
             int[] pixels = new int[w * h];
             img.getRGB(0, 0, w, h, pixels, 0, w);
             for (int v : pixels) {
-                buf.put((byte)((v >> 16) & 255)).put((byte)((v >> 8) & 255)).put((byte)(v & 255)).put((byte)((v >> 24) & 255));
+                buf.put((byte) ((v >> 16) & 0xFF)).put((byte) ((v >> 8) & 0xFF))
+                        .put((byte) (v & 0xFF)).put((byte) ((v >> 24) & 0xFF));
             }
             buf.flip();
             glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, buf);
             glBindTexture(GL_TEXTURE_2D, 0);
-            tt = new TextTexture(tex, w, h);
+            tt = new TextTexture(tex, w / dpi, h / dpi);
             textCache.put(key, tt);
         }
-        glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, tt.tex()); glColor4f(1, 1, 1, 1);
-        glBegin(GL_QUADS); glTexCoord2f(0, 0); glVertex2d(x, y); glTexCoord2f(1, 0); glVertex2d(x + tt.width(), y); glTexCoord2f(1, 1); glVertex2d(x + tt.width(), y + tt.height()); glTexCoord2f(0, 1); glVertex2d(x, y + tt.height()); glEnd(); glBindTexture(GL_TEXTURE_2D, 0); glDisable(GL_TEXTURE_2D);
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D, tt.tex());
+        glColor4f(1f, 1f, 1f, Math.max(0f, Math.min(1f, alpha)));
+        glBegin(GL_QUADS);
+        glTexCoord2f(0, 0); glVertex2d(x, y);
+        glTexCoord2f(1, 0); glVertex2d(x + tt.width(), y);
+        glTexCoord2f(1, 1); glVertex2d(x + tt.width(), y + tt.height());
+        glTexCoord2f(0, 1); glVertex2d(x, y + tt.height());
+        glEnd();
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glDisable(GL_TEXTURE_2D);
+    }
+
+    public double uiTextWidth(String fontName, String text, float pxSize) {
+        if (text == null || text.isEmpty()) return 0;
+        float clampedPx = Math.max(8f, Math.min(96f, pxSize));
+        metricsGraphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        int maxW = 0;
+        for (String line : text.split("\n", -1)) {
+            if (line.isEmpty()) continue;
+            Font base = resolveUiFont(fontName, line).font();
+            metricsGraphics.setFont(base.deriveFont(clampedPx));
+            maxW = Math.max(maxW, metricsGraphics.getFontMetrics().stringWidth(line));
+        }
+        return maxW + 4;
+    }
+
+    public double uiTextHeight(String fontName, float pxSize) {
+        Font base = resolveUiFont(fontName, null).font();
+        float clampedPx = Math.max(8f, Math.min(96f, pxSize));
+        metricsGraphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        metricsGraphics.setFont(base.deriveFont(clampedPx));
+        return metricsGraphics.getFontMetrics().getHeight() + 2;
+    }
+
+    public void textWithFont(String fontName, double x, double y, String text, int scale, float r, float g, float b) {
+        uiText(fontName, x, y, text, Math.max(1, scale) * 8f, r, g, b);
     }
 
     public double textWidthWithFont(String fontName, String text, int scale) {
-        Font f = uiFonts.get(fontName);
-        if (f == null) return textWidth(text, scale);
-        metricsGraphics.setFont(f.deriveFont((float) Math.max(1, scale * 8)));
-        return metricsGraphics.getFontMetrics().stringWidth(text);
+        return uiTextWidth(fontName, text, Math.max(1, scale) * 8f);
     }
 
     /** Uploads pak tile rasters as GL textures; indexes match the tile ids in the map. */

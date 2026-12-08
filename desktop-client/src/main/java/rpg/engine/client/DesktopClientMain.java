@@ -266,30 +266,35 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
 
         double cx = w / 2.0, cy = h / 2.0;
 
-        renderer.text(cx - renderer.textWidth("openRPGator", 3) / 2, cy - 120, "openRPGator", 3, 0.9f, 0.8f, 0.3f);
-        renderer.text(cx - renderer.textWidth("Desktop Client", 1) / 2, cy - 80, "Desktop Client", 1, 0.6f, 0.6f, 0.65f);
+        String appTitle = "openRPGator";
+        renderer.uiText(null, cx - renderer.uiTextWidth(null, appTitle, 36f) / 2, cy - 160, appTitle, 36f, 0.92f, 0.82f, 0.34f);
+        String subtitle = "Desktop Client";
+        renderer.uiText(null, cx - renderer.uiTextWidth(null, subtitle, 15f) / 2, cy - 108, subtitle, 15f, 0.65f, 0.67f, 0.72f);
 
-        double bw = 260, bh = 36, gap = 48, startY = cy - 30;
-        renderer.text(cx - renderer.textWidth(playerName, 1) / 2, startY + 68, "Name: " + playerName, 1, 0.5f, 0.5f, 0.55f);
+        String nameLine = "Name: " + playerName;
+        renderer.uiText(null, cx - renderer.uiTextWidth(null, nameLine, 13.5f) / 2, cy - 78, nameLine, 13.5f, 0.56f, 0.58f, 0.64f);
+
+        double bw = 300, bh = 40, gap = 50, startY = cy - 36;
 
         boolean serverRunning = localServer != null && localServer.isRunning();
         if (serverRunning) {
-            if (button(cx - bw/2, startY, bw, bh, "Stop Local Server (port " + localPort + ")"))
+            if (button(cx - bw / 2, startY, bw, bh, "Stop Local Server (port " + localPort + ")"))
                 stopLocalServer();
         } else {
-            if (button(cx - bw/2, startY, bw, bh, "Local Server (port " + localPort + ")"))
+            if (button(cx - bw / 2, startY, bw, bh, "Local Server (port " + localPort + ")"))
                 startLocalServer();
         }
-        if (button(cx - bw/2, startY + gap, bw, bh, "Connect to " + connectHost + ":" + connectPort))
+        if (button(cx - bw / 2, startY + gap, bw, bh, "Connect to " + connectHost + ":" + connectPort))
             connectRemote();
-        if (button(cx - bw/2, startY + gap * 2, bw, bh, "Settings"))
+        if (button(cx - bw / 2, startY + gap * 2, bw, bh, "Settings"))
             openSettings();
-        if (button(cx - bw/2, startY + gap * 3, bw, bh, "Controls"))
+        if (button(cx - bw / 2, startY + gap * 3, bw, bh, "Controls"))
             { rebindRow = -1; screen = Screen.CONTROLS; }
-        if (button(cx - bw/2, startY + gap * 4, bw, bh, "Quit"))
+        if (button(cx - bw / 2, startY + gap * 4, bw, bh, "Quit"))
             renderer.close();
 
-        renderer.text(8, h - 16, statusText, 1, 0.4f, 0.7f, 0.4f);
+        renderFooterStatus(h);
+        renderToasts(w, h);
     }
 
     private void openSettings() {
@@ -324,6 +329,10 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
         connected = false;
         session.disconnect();
         localPlayerId.set(-1);
+        activeDialog = null;
+        hudWidgets = List.of();
+        hudStrings = List.of();
+        renderer.clearServerUiFonts();
         statusText = "Local server stopped";
         screen = Screen.MENU;
         addToast("Local server stopped");
@@ -341,6 +350,10 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
         pakDownloading = false;
         pakStatus = "Connecting...";
         connected = false;
+        activeDialog = null;
+        hudWidgets = List.of();
+        hudStrings = List.of();
+        renderer.clearServerUiFonts();
         screen = Screen.LOADING;
         session.connect(host, port, name);
     }
@@ -352,20 +365,22 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
         renderer.begin(w, h);
 
         double cx = w / 2.0;
-        double top = 80;
-        renderer.text(cx - renderer.textWidth("Settings", 3) / 2, top, "Settings", 3, 0.9f, 0.8f, 0.3f);
-        renderer.text(cx - renderer.textWidth("Local server uses the data/host folder automatically", 1) / 2,
-                top + 40, "Local server uses the data/host folder automatically", 1, 0.6f, 0.6f, 0.65f);
+        double top = 68;
+        renderer.uiText(null, cx - renderer.uiTextWidth(null, "Settings", 32f) / 2, top, "Settings", 32f, 0.92f, 0.82f, 0.34f);
+        String subtitle = "Local server uses the data/host folder automatically";
+        renderer.uiText(null, cx - renderer.uiTextWidth(null, subtitle, 14f) / 2,
+                top + 48, subtitle, 14f, 0.65f, 0.67f, 0.72f);
 
         SettingsField[] fields = { nameField, tickRateField };
-        double fw = 560, fh = 42, fX = cx - fw / 2, fY = top + 76;
-        double gap = 62;
+        double fw = 560, fh = 42, fX = cx - fw / 2, fY = top + 100;
+        double gap = 74;
+        double valH = renderer.uiTextHeight(null, 15f);
 
         for (int i = 0; i < fields.length; i++) {
             SettingsField f = fields[i];
             double y = fY + i * gap;
             boolean focused = i == focusedField;
-            renderer.text(fX, y - 12, f.label(), 1, 0.6f, 0.6f, 0.65f);
+            renderer.uiText(null, fX, y - 22, f.label(), 13f, 0.68f, 0.7f, 0.76f);
             if (focused)
                 renderer.rect(fX, y, fw, fh, 0.2f, 0.35f, 0.25f, 0.95f);
             else
@@ -373,8 +388,8 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
             renderer.rect(fX, y, fw, 2, 0.4f, 0.6f, 0.4f, 1f);
             renderer.rect(fX, y + fh - 2, fw, 2, 0.4f, 0.6f, 0.4f, 1f);
             String display = f.value();
-            if (focused) display += "_"; // block cursor
-            renderer.text(fX + 10, y + (fh - 8) / 2, display, 1, 0.92f, 0.92f, 0.95f);
+            if (focused) display += "_"; // cursor
+            renderer.uiText(null, fX + 12, y + (fh - valH) / 2, display, 15f, 0.93f, 0.94f, 0.97f);
             if (renderer.mouseX() >= fX && renderer.mouseX() <= fX + fw
                     && renderer.mouseY() >= y && renderer.mouseY() <= y + fh
                     && renderer.mouseClicked(0)) {
@@ -385,15 +400,16 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
         updateSettingsFields();
 
         // ── Actions ───────────────────────────────────────────────
-        double bw = 180, bh = 36, by = fY + fields.length * gap + 20;
-        boolean saved = button(cx - bw / 2 - 10, by, bw, bh, "Apply");
-        if (button(cx - bw / 2 + bw + 20, by, bw, bh, "Back")) { screen = Screen.MENU; return; }
+        double bw = 180, bh = 38, by = fY + fields.length * gap + 20;
+        boolean saved = button(cx - bw - 10, by, bw, bh, "Apply");
+        if (button(cx + 10, by, bw, bh, "Back")) { screen = Screen.MENU; return; }
         if (saved) applySettings();
         if (renderer.keyPressed(LwjglRenderer.KEY_ESCAPE)) { screen = Screen.MENU; return; }
 
         String help = "Tab = next field   |   Enter = apply   |   Esc = back";
-        renderer.text(cx - renderer.textWidth(help, 1) / 2, by + bh + 20, help, 1, 0.4f, 0.4f, 0.45f);
-        renderer.text(8, h - 16, statusText, 1, 0.4f, 0.7f, 0.4f);
+        renderer.uiText(null, cx - renderer.uiTextWidth(null, help, 13f) / 2, by + bh + 22, help, 13f, 0.5f, 0.52f, 0.58f);
+        renderFooterStatus(h);
+        renderToasts(w, h);
     }
 
     private void updateSettingsFields() {
@@ -440,13 +456,14 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
     private void renderControls(int w, int h) {
         renderer.begin(w, h);
 
-        double cx = w / 2.0, top = 80;
-        renderer.text(cx - renderer.textWidth("Controls", 3) / 2, top, "Controls", 3, 0.9f, 0.8f, 0.3f);
+        double cx = w / 2.0, top = 44;
+        renderer.uiText(null, cx - renderer.uiTextWidth(null, "Controls", 32f) / 2, top, "Controls", 32f, 0.92f, 0.82f, 0.34f);
         String hint = "Click a row, then press a key to rebind. Arrows always move too. Esc closes this screen.";
-        renderer.text(cx - renderer.textWidth(hint, 1) / 2, top + 40, hint, 1, 0.6f, 0.6f, 0.65f);
+        renderer.uiText(null, cx - renderer.uiTextWidth(null, hint, 13.5f) / 2, top + 46, hint, 13.5f, 0.65f, 0.67f, 0.72f);
 
         Action[] actions = Action.values();
-        double fw = 560, fh = 34, fX = cx - fw / 2, fY = top + 76, gap = 47;
+        double fw = 560, fh = 34, fX = cx - fw / 2, fY = top + 78, gap = 44;
+        double rowTextH = renderer.uiTextHeight(null, 14f);
         for (int i = 0; i < actions.length; i++) {
             double y = fY + i * gap;
             boolean active = i == rebindRow;
@@ -455,11 +472,11 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
             else
                 renderer.rect(fX, y, fw, fh, 0.1f, 0.12f, 0.16f, 0.95f);
             renderer.rect(fX, y, fw, 2, 0.4f, 0.6f, 0.4f, 1f);
-            renderer.text(fX + 12, y + (fh - 8) / 2, actions[i].label, 1, 0.9f, 0.9f, 0.95f);
+            renderer.uiText(null, fX + 14, y + (fh - rowTextH) / 2, actions[i].label, 14f, 0.92f, 0.93f, 0.96f);
             String keyTxt = active ? "press a key..." : renderer.keyName(bind(actions[i]));
-            double tw = renderer.textWidth(keyTxt, 1);
-            renderer.text(fX + fw - tw - 12, y + (fh - 8) / 2, keyTxt, 1,
-                    active ? 0.95f : 0.6f, active ? 0.75f : 0.8f, active ? 0.4f : 0.55f);
+            double tw = renderer.uiTextWidth(null, keyTxt, 14f);
+            renderer.uiText(null, fX + fw - tw - 14, y + (fh - rowTextH) / 2, keyTxt, 14f,
+                    active ? 0.96f : 0.62f, active ? 0.78f : 0.86f, active ? 0.42f : 0.6f);
             if (!active
                     && renderer.mouseX() >= fX && renderer.mouseX() <= fX + fw
                     && renderer.mouseY() >= y && renderer.mouseY() <= y + fh
@@ -489,14 +506,15 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
         }
 
         // ── Actions ───────────────────────────────────────────────
-        double bw = 180, bh = 36, by = fY + actions.length * gap + 24;
-        if (button(cx - bw * 1.1 - 6, by, bw, bh, "Reset to defaults")) resetControls();
-        if (button(cx + 6, by, bw, bh, "Back")) { rebindRow = -1; screen = Screen.MENU; return; }
+        double bw = 200, bh = 38, by = fY + actions.length * gap + 18;
+        if (button(cx - bw - 10, by, bw, bh, "Reset to defaults")) resetControls();
+        if (button(cx + 10, by, bw, bh, "Back")) { rebindRow = -1; screen = Screen.MENU; return; }
         if (renderer.keyPressed(LwjglRenderer.KEY_ESCAPE)) { rebindRow = -1; screen = Screen.MENU; return; }
 
         String hp = "Esc while rebinding = keep the old bind";
-        renderer.text(cx - renderer.textWidth(hp, 1) / 2, by + bh + 20, hp, 1, 0.4f, 0.4f, 0.45f);
-        renderer.text(8, h - 16, statusText, 1, 0.4f, 0.7f, 0.4f);
+        renderer.uiText(null, cx - renderer.uiTextWidth(null, hp, 13f) / 2, by + bh + 18, hp, 13f, 0.5f, 0.52f, 0.58f);
+        renderFooterStatus(h);
+        renderToasts(w, h);
     }
 
     // ══════════════════════════════════════════════════════════════
@@ -506,33 +524,37 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
         renderer.begin(w, h);
 
         double cx = w / 2.0, cy = h / 2.0;
-        renderer.text(cx - renderer.textWidth("openRPGator", 3) / 2, cy - 90, "openRPGator", 3, 0.9f, 0.8f, 0.3f);
-        renderer.text(cx - renderer.textWidth(pakStatus, 1) / 2, cy - 46, pakStatus, 1, 0.7f, 0.75f, 0.8f);
+        renderer.uiText(null, cx - renderer.uiTextWidth(null, "openRPGator", 36f) / 2, cy - 108, "openRPGator", 36f, 0.92f, 0.82f, 0.34f);
+        renderer.uiText(null, cx - renderer.uiTextWidth(null, pakStatus, 15f) / 2, cy - 52, pakStatus, 15f, 0.72f, 0.78f, 0.84f);
 
-        double bw = 420, bh = 26, bx = cx - bw / 2, by = cy - 16;
+        double bw = 440, bh = 30, bx = cx - bw / 2, by = cy - 16;
         renderer.rect(bx, by, bw, bh, 0.1f, 0.12f, 0.16f, 0.95f);
         renderer.rect(bx, by, bw, 2, 0.4f, 0.6f, 0.4f, 1f);
         renderer.rect(bx, by + bh - 2, bw, 2, 0.4f, 0.6f, 0.4f, 1f);
 
+        double barTextH = renderer.uiTextHeight(null, 13.5f);
         if (pakDownloading && pakTotal > 0) {
             double frac = Math.min(1.0, (double) pakReceived / pakTotal);
             renderer.rect(bx + 3, by + 3, (bw - 6) * frac, bh - 6, 0.3f, 0.65f, 0.35f, 0.95f);
             String pct = (int) (frac * 100) + "% (" + (pakReceived / 1024) + "/" + (pakTotal / 1024) + " KiB)";
-            renderer.text(cx - renderer.textWidth(pct, 1) / 2, by + (bh - 8) / 2, pct, 1, 0.92f, 0.95f, 0.9f);
+            renderer.uiText(null, cx - renderer.uiTextWidth(null, pct, 13.5f) / 2, by + (bh - barTextH) / 2, pct, 13.5f, 0.94f, 0.97f, 0.92f);
         } else {
-            renderer.text(cx - renderer.textWidth("establishing session...", 1) / 2,
-                    by + (bh - 8) / 2, "establishing session...", 1, 0.6f, 0.65f, 0.7f);
+            String waiting = "establishing session...";
+            renderer.uiText(null, cx - renderer.uiTextWidth(null, waiting, 13.5f) / 2,
+                    by + (bh - barTextH) / 2, waiting, 13.5f, 0.65f, 0.7f, 0.76f);
         }
 
-        renderer.text(cx - renderer.textWidth("ESC = cancel", 1) / 2, by + bh + 20, "ESC = cancel", 1, 0.4f, 0.4f, 0.45f);
+        String cancel = "ESC = cancel";
+        renderer.uiText(null, cx - renderer.uiTextWidth(null, cancel, 13f) / 2, by + bh + 20, cancel, 13f, 0.5f, 0.52f, 0.58f);
 
         if (renderer.keyPressed(LwjglRenderer.KEY_ESCAPE)) {
             session.disconnect();
             connected = false;
+            renderer.clearServerUiFonts();
             screen = Screen.MENU;
         }
 
-        renderer.text(8, h - 16, statusText, 1, 0.4f, 0.7f, 0.4f);
+        renderFooterStatus(h);
     }
 
     // ══════════════════════════════════════════════════════════════
@@ -566,7 +588,16 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
         // ESC → close dialog first, or return to menu (edge-triggered so one press never does both)
         if (renderer.keyPressed(LwjglRenderer.KEY_ESCAPE)) {
             if (activeDialog != null) { activeDialog = null; }
-            else { screen = Screen.MENU; session.disconnect(); connected = false; statusText = "Offline"; return; }
+            else {
+                screen = Screen.MENU;
+                session.disconnect();
+                connected = false;
+                hudWidgets = List.of();
+                hudStrings = List.of();
+                renderer.clearServerUiFonts();
+                statusText = "Offline";
+                return;
+            }
         }
 
         // A server-provided zoom arrives with MapPacket on the network thread. Apply it here,
@@ -656,13 +687,15 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
 
         // ── HUD (screen-space overlay) ───────────────────────────
         renderer.resetView();
-        int hudY = 4;
+        double topBarH = 22;
+        float topBarPx = 12.5f;
+        double topBarTextY = (topBarH - renderer.uiTextHeight(null, topBarPx)) / 2;
         String title = "openRPGator";
         if (localPlayerId.get() > 0) title += "  #" + localPlayerId.get();
         if (connected) title += "  [connected]";
-        renderer.rect(0, 0, w, 20, 0.0f, 0.0f, 0.0f, 0.75f);
-        renderer.text(6, 4, title, 1, 0.85f, 0.85f, 0.9f);
-        renderer.text(w - renderer.textWidth(statusText, 1) - 6, 4, statusText, 1, 0.5f, 0.8f, 0.5f);
+        renderer.rect(0, 0, w, topBarH, 0.0f, 0.0f, 0.0f, 0.75f);
+        renderer.uiText(null, 10, topBarTextY, title, topBarPx, 0.88f, 0.89f, 0.94f);
+        renderer.uiText(null, w - renderer.uiTextWidth(null, statusText, topBarPx) - 10, topBarTextY, statusText, topBarPx, 0.52f, 0.84f, 0.56f);
 
         // ── Host-driven widget overlay (UiLayout kind "layout") ──
         renderWidgets(w, h);
@@ -697,8 +730,7 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
                     String s = wt.ref() >= 0 && wt.ref() < hudStrings.size() ? hudStrings.get(wt.ref()) : "";
                     if (!s.isEmpty()) {
                         float[] col = wt.color() != null ? wt.color() : new float[]{1, 1, 1};
-                        if (!wt.font().isEmpty()) renderer.textWithFont(wt.font(), px, py, s, Math.max(1, wt.size()), col[0], col[1], col[2]);
-                        else renderer.text(px, py, s, Math.max(1, wt.size()), col[0], col[1], col[2]);
+                        renderer.uiText(wt.font(), px, py, s, hudFontPx(wt.fontSize()), col[0], col[1], col[2]);
                     }
                 }
                 case "button" -> {
@@ -715,9 +747,10 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
                     String label = wt.ref() >= 0 && wt.ref() < hudStrings.size() ? hudStrings.get(wt.ref())
                             : (wt.payload() != null && !wt.payload().isEmpty() ? wt.payload() : "");
                     if (!label.isEmpty()) {
-                        double tw = wt.font().isEmpty() ? renderer.textWidth(label, 1) : renderer.textWidthWithFont(wt.font(), label, 1);
-                        if (wt.font().isEmpty()) renderer.text(px + (pw - tw) / 2, py + (ph - 8) / 2, label, 1, 0.9f, 0.95f, 0.9f);
-                        else renderer.textWithFont(wt.font(), px + (pw - tw) / 2, py + (ph - 8) / 2, label, 1, 0.9f, 0.95f, 0.9f);
+                        float btnPx = fitFontSize(wt.font(), label, Math.min(15f, hudFontPx(wt.fontSize())), pw - 12, 10f);
+                        double tw = renderer.uiTextWidth(wt.font(), label, btnPx);
+                        double th = renderer.uiTextHeight(wt.font(), btnPx);
+                        renderer.uiText(wt.font(), px + (pw - tw) / 2, py + (ph - th) / 2, label, btnPx, 0.92f, 0.96f, 0.92f);
                     }
                 }
                 default -> { }
@@ -744,14 +777,14 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
 
     /** Widget descriptor parsed from the host layout schema (see {@code UiLayout.layout}). */
     private record UiWidget(String type, double x, double y, double w, double h,
-                            double value, double max, int ref, int size, float[] color, float[] back, float[] bg,
+                            double value, double max, int ref, float fontSize, float[] color, float[] back, float[] bg,
                             int cmd, String payload, String font) {
         static UiWidget of(Map<String, Object> m) {
             float[] fill = col(m, "color");
             if (fill == null) fill = col(m, "fill"); // bars from the Lua layout use "fill"
             return new UiWidget(str(m, "type"), num(m, "x", 0), num(m, "y", 0), num(m, "w", 0), num(m, "h", 0),
                     num(m, "value", 0), num(m, "max", 1), (int) num(m, "ref", -1),
-                    Math.max(1, (int) Math.ceil(num(m, "size", 12) / 8.0)), // 5×7 font ≈ 8px per scale
+                    Math.max(8f, (float) num(m, "size", 12)),
                     fill, col(m, "back"), col(m, "bg"),
                     (int) num(m, "cmd", -1), str(m, "value"), str(m, "font"));
         }
@@ -778,15 +811,18 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
     private void renderToasts(int w, int h) {
         long now = System.currentTimeMillis();
         toasts.removeIf(t -> now - t.timestamp > TOAST_DURATION_MS);
-        int y = h - 8;
+        float toastPx = 13.5f;
+        double textH = renderer.uiTextHeight(null, toastPx);
+        double th = Math.max(26, textH + 8);
+        double y = h - 10;
         for (int i = toasts.size() - 1; i >= 0; i--) {
             ToastRecord t = toasts.get(i);
-            float alpha = Math.min(1f, (TOAST_DURATION_MS - (now - t.timestamp)) / 1000f);
-            double tw = renderer.textWidth(t.text(), 1) + 16;
-            double th = 16;
-            renderer.rect(w - tw - 8, y - th, tw, th, 0.1f, 0.12f, 0.18f, alpha * 0.9f);
-            renderer.text(w - tw - 8 + 8, y - th + 4, t.text(), 1, 0.9f, 0.9f, 0.5f);
-            y -= th + 4;
+            float alpha = Math.max(0f, Math.min(1f, (TOAST_DURATION_MS - (now - t.timestamp)) / 1000f));
+            double tw = Math.min(w - 20, renderer.uiTextWidth(null, t.text(), toastPx) + 22);
+            double tx = w - tw - 10;
+            renderer.rect(tx, y - th, tw, th, 0.1f, 0.12f, 0.18f, alpha * 0.9f);
+            renderer.uiText(null, tx + 11, y - th + (th - textH) / 2, t.text(), toastPx, 0.95f, 0.93f, 0.58f, alpha);
+            y -= th + 6;
         }
     }
 
@@ -795,36 +831,40 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
         ActiveDialog d = activeDialog;
         if (d == null) return;
 
-        double boxW = Math.max(300, Math.min(w - 80, 500));
-        double lineH = 10;
-        int textLines = d.text().split("\n").length;
+        float bodyPx = 15.5f;
+        double boxW = Math.max(420, Math.min(w - 80, 620));
+        double padX = 18, padTop = 18, padBottom = 16;
+        List<String> lines = wrapText(null, d.text(), bodyPx, boxW - padX * 2);
+        double lineH = renderer.uiTextHeight(null, bodyPx) + 3;
         int choices = d.choices().size();
-        double boxH = 40 + textLines * lineH + 20 + choices * 28 + 16;
-        double boxX = (w - boxW) / 2.0, boxY = (h - boxH) / 2.0;
+        double btnH = 34, btnGap = 8;
+        double choicesH = choices > 0 ? 14 + choices * btnH + (choices - 1) * btnGap : 0;
+        double boxH = padTop + lines.size() * lineH + choicesH + padBottom;
+        double boxX = (w - boxW) / 2.0;
+        double boxY = Math.max(28, (h - boxH) / 2.0);
 
         // Dim overlay
         renderer.rect(0, 0, w, h, 0, 0, 0, 0.6f);
         // Box background
-        renderer.rect(boxX, boxY, boxW, boxH, 0.08f, 0.1f, 0.14f, 0.95f);
+        renderer.rect(boxX, boxY, boxW, boxH, 0.08f, 0.1f, 0.14f, 0.96f);
         // Border
-        renderer.rect(boxX, boxY, boxW, 2, 0.5f, 0.5f, 0.55f, 1f);
-        renderer.rect(boxX, boxY + boxH - 2, boxW, 2, 0.5f, 0.5f, 0.55f, 1f);
-        renderer.rect(boxX, boxY, 2, boxH, 0.5f, 0.5f, 0.55f, 1f);
-        renderer.rect(boxX + boxW - 2, boxY, 2, boxH, 0.5f, 0.5f, 0.55f, 1f);
+        renderer.rect(boxX, boxY, boxW, 2, 0.5f, 0.52f, 0.58f, 1f);
+        renderer.rect(boxX, boxY + boxH - 2, boxW, 2, 0.5f, 0.52f, 0.58f, 1f);
+        renderer.rect(boxX, boxY, 2, boxH, 0.5f, 0.52f, 0.58f, 1f);
+        renderer.rect(boxX + boxW - 2, boxY, 2, boxH, 0.5f, 0.52f, 0.58f, 1f);
 
-        // Text
-        String[] lines = d.text().split("\n");
-        double ty = boxY + 12;
+        // Body text (uses active server TrueType font — identical to HP bar — or crisp sans-serif)
+        double ty = boxY + padTop;
         for (String line : lines) {
-            renderer.text(boxX + 14, ty, line, 1, 0.9f, 0.9f, 0.95f);
+            if (!line.isEmpty()) renderer.uiText(null, boxX + padX, ty, line, bodyPx, 0.93f, 0.94f, 0.97f);
             ty += lineH;
         }
 
         // Choice buttons
-        ty += 8;
+        ty += 14;
         for (int i = 0; i < choices; i++) {
             String label = d.choices().get(i);
-            double btnX = boxX + 14, btnW = boxW - 28, btnH = 22, btnY = ty + i * 28;
+            double btnX = boxX + padX, btnW = boxW - padX * 2, btnY = ty + i * (btnH + btnGap);
             boolean hover = renderer.mouseX() >= btnX && renderer.mouseX() <= btnX + btnW
                     && renderer.mouseY() >= btnY && renderer.mouseY() <= btnY + btnH;
             if (hover)
@@ -833,12 +873,79 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
                 renderer.rect(btnX, btnY, btnW, btnH, 0.12f, 0.14f, 0.18f, 0.95f);
             renderer.rect(btnX, btnY, btnW, 1, 0.4f, 0.6f, 0.4f, 1f);
             renderer.rect(btnX, btnY + btnH - 1, btnW, 1, 0.4f, 0.6f, 0.4f, 1f);
-            renderer.text(btnX + 10, btnY + 5, label, 1, 0.9f, 0.95f, 0.9f);
+            renderer.rect(btnX, btnY, 1, btnH, 0.4f, 0.6f, 0.4f, 1f);
+            renderer.rect(btnX + btnW - 1, btnY, 1, btnH, 0.4f, 0.6f, 0.4f, 1f);
+            float choicePx = fitFontSize(null, label, 14.5f, btnW - 24, 11f);
+            double choiceH = renderer.uiTextHeight(null, choicePx);
+            renderer.uiText(null, btnX + 12, btnY + (btnH - choiceH) / 2, label, choicePx, 0.92f, 0.96f, 0.92f);
             if (hover && renderer.mouseClicked(0)) {
                 session.dialogResponse(d.dialogId(), i);
                 activeDialog = null;
+                break;
             }
         }
+    }
+
+    // ── UI helpers ────────────────────────────────────────────────
+    private static float hudFontPx(float rawSize) {
+        return Math.max(11f, Math.min(48f, rawSize * 1.3f));
+    }
+
+    private float fitFontSize(String fontName, String text, float targetPx, double maxWidth, float minPx) {
+        if (text == null || text.isEmpty() || maxWidth <= 0) return targetPx;
+        float px = targetPx;
+        while (px > minPx && renderer.uiTextWidth(fontName, text, px) > maxWidth) {
+            px -= 1f;
+        }
+        return Math.max(minPx, px);
+    }
+
+    private List<String> wrapText(String fontName, String text, float pxSize, double maxWidth) {
+        List<String> out = new ArrayList<>();
+        if (text == null || text.isEmpty()) return out;
+        for (String paragraph : text.split("\n", -1)) {
+            if (paragraph.isEmpty()) {
+                out.add("");
+                continue;
+            }
+            if (renderer.uiTextWidth(fontName, paragraph, pxSize) <= maxWidth) {
+                out.add(paragraph);
+                continue;
+            }
+            StringBuilder line = new StringBuilder();
+            for (String word : paragraph.split(" ", -1)) {
+                String candidate = line.isEmpty() ? word : line + " " + word;
+                if (renderer.uiTextWidth(fontName, candidate, pxSize) <= maxWidth) {
+                    line.setLength(0);
+                    line.append(candidate);
+                } else {
+                    if (!line.isEmpty()) {
+                        out.add(line.toString());
+                        line.setLength(0);
+                    }
+                    if (renderer.uiTextWidth(fontName, word, pxSize) <= maxWidth) {
+                        line.append(word);
+                    } else {
+                        // Break extra-long words cleanly across lines
+                        for (int i = 0; i < word.length(); i++) {
+                            char ch = word.charAt(i);
+                            if (!line.isEmpty() && renderer.uiTextWidth(fontName, line.toString() + ch, pxSize) > maxWidth) {
+                                out.add(line.toString());
+                                line.setLength(0);
+                            }
+                            line.append(ch);
+                        }
+                    }
+                }
+            }
+            if (!line.isEmpty()) out.add(line.toString());
+        }
+        return out;
+    }
+
+    private void renderFooterStatus(int h) {
+        float px = 12.5f;
+        renderer.uiText(null, 10, h - renderer.uiTextHeight(null, px) - 6, statusText, px, 0.45f, 0.78f, 0.48f);
     }
 
     // ── UI button helper ──────────────────────────────────────────
@@ -853,8 +960,10 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
         renderer.rect(x, y + h - 2, w, 2, 0.4f, 0.6f, 0.4f, 1f);
         renderer.rect(x, y, 2, h, 0.4f, 0.6f, 0.4f, 1f);
         renderer.rect(x + w - 2, y, 2, h, 0.4f, 0.6f, 0.4f, 1f);
-        double tw = renderer.textWidth(label, 1);
-        renderer.text(x + (w - tw) / 2, y + (h - 8) / 2, label, 1, 0.9f, 0.95f, 0.9f);
+        float px = fitFontSize(null, label, 14.5f, w - 16, 11f);
+        double tw = renderer.uiTextWidth(null, label, px);
+        double th = renderer.uiTextHeight(null, px);
+        renderer.uiText(null, x + (w - tw) / 2, y + (h - th) / 2, label, px, 0.92f, 0.96f, 0.92f);
         return hover && renderer.mouseClicked(0);
     }
 
@@ -926,6 +1035,7 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
         if (screen == Screen.LOADING) {
             screen = Screen.MENU;
             connected = false;
+            renderer.clearServerUiFonts();
         }
     }
 
