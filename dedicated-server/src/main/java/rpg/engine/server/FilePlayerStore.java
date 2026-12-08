@@ -18,7 +18,14 @@ public final class FilePlayerStore implements PlayerStore {
         catch(IOException e){ System.err.println("[save] load failed: "+e.getMessage()); return null; }
     }
     @Override public synchronized void save(String key, String json) {
-        try { Path p=file(key), tmp=dir.resolve(p.getFileName()+".tmp"); Files.writeString(tmp,json,StandardCharsets.UTF_8,StandardOpenOption.CREATE,StandardOpenOption.TRUNCATE_EXISTING); try { Files.move(tmp,p,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE); } catch(AtomicMoveNotSupportedException e){ Files.move(tmp,p,StandardCopyOption.REPLACE_EXISTING); } }
-        catch(IOException e){ System.err.println("[save] write failed: "+e.getMessage()); }
+        try {
+            Path p = file(key), tmp = dir.resolve(p.getFileName() + ".tmp");
+            Files.writeString(tmp, json, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            try {
+                Files.move(tmp, p, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException | AccessDeniedException e) {
+                Files.move(tmp, p, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException e) { System.err.println("[save] write failed: " + e.getMessage()); }
     }
 }

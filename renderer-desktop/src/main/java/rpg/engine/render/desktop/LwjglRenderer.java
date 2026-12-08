@@ -50,6 +50,7 @@ public final class LwjglRenderer implements Renderer {
     private long window;
     private volatile boolean closed;
     private int fbw = 1280, fbh = 720;
+    private int winW = 1280, winH = 720;
 
     private double camX, camY;
     private double zoom = 1.0;
@@ -102,7 +103,10 @@ public final class LwjglRenderer implements Renderer {
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-        winSizeCb = GLFWWindowSizeCallback.create((win, width, height) -> {});
+        winSizeCb = GLFWWindowSizeCallback.create((win, width, height) -> {
+            winW = width;
+            winH = height;
+        });
         glfwSetWindowSizeCallback(window, winSizeCb);
 
         fbSizeCb = GLFWFramebufferSizeCallback.create((win, width, height) -> { fbw = width; fbh = height; });
@@ -130,11 +134,24 @@ public final class LwjglRenderer implements Renderer {
         });
         glfwSetMouseButtonCallback(window, mouseBtnCb);
 
-        cursorPosCb = GLFWCursorPosCallback.create((win, x, y) -> { mouseX = x; mouseY = y; });
+        cursorPosCb = GLFWCursorPosCallback.create((win, x, y) -> {
+            // Convert GLFW window screen coordinates to OpenGL framebuffer pixels so
+            // UI hit-testing stays accurate on Windows/macOS HiDPI (125%/150%/200%) displays.
+            if (winW > 0 && winH > 0 && fbw > 0 && fbh > 0) {
+                mouseX = x * ((double) fbw / winW);
+                mouseY = y * ((double) fbh / winH);
+            } else {
+                mouseX = x;
+                mouseY = y;
+            }
+        });
         glfwSetCursorPosCallback(window, cursorPosCb);
 
         try (MemoryStack stack = stackPush()) {
             IntBuffer wb = stack.mallocInt(1), hb = stack.mallocInt(1);
+            glfwGetWindowSize(window, wb, hb);
+            if (wb.get(0) > 0) winW = wb.get(0);
+            if (hb.get(0) > 0) winH = hb.get(0);
             glfwGetFramebufferSize(window, wb, hb);
             if (wb.get(0) > 0) fbw = wb.get(0);
             if (hb.get(0) > 0) fbh = hb.get(0);

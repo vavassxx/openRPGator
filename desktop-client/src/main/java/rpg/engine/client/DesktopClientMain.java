@@ -173,6 +173,11 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
             }
 
             int w = renderer.framebufferWidth(), h = renderer.framebufferHeight();
+            if (w <= 0 || h <= 0) {
+                // Minimized on Windows reports a 0x0 framebuffer; skip rendering until restored.
+                try { Thread.sleep(16); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+                continue;
+            }
 
             switch (screen) {
                 case MENU -> renderMenu(w, h);
@@ -302,8 +307,10 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
             localServer.setHostDir(DataDir.host());
             localServer.setTickRate(localTickRate);
             localServer.start(localPort);
+            int regions = localServer.regionCount();
             mapPath = localServer.autoMapPath();
-            if (mapPath != null) addToast("Host map: " + mapPath.getFileName());
+            if (regions > 0) addToast("Host regions: " + regions);
+            else if (mapPath != null) addToast("Host map: " + mapPath.getFileName());
             statusText = "Local server on " + localPort + " @ " + localTickRate + " Hz - connecting...";
             beginConnect("127.0.0.1", localPort, playerName);
         } catch (Exception e) {
