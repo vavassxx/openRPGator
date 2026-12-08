@@ -1,5 +1,19 @@
 def lwjglVersion = '3.3.3'
-def lwjglNatives = providers.gradleProperty('lwjglNatives').orElse('natives-linux').get()
+
+def detectLwjglNatives = {
+    def osName = System.getProperty('os.name', '').toLowerCase(Locale.ROOT)
+    def osArch = System.getProperty('os.arch', '').toLowerCase(Locale.ROOT)
+    def isArm64 = osArch.contains('aarch64') || osArch.contains('arm64')
+    if (osName.contains('win')) {
+        return isArm64 ? 'natives-windows-arm64' : 'natives-windows'
+    }
+    if (osName.contains('mac') || osName.contains('darwin')) {
+        return isArm64 ? 'natives-macos-arm64' : 'natives-macos'
+    }
+    return isArm64 ? 'natives-linux-arm64' : 'natives-linux'
+}
+
+def lwjglNatives = providers.gradleProperty('lwjglNatives').orElse(providers.provider(detectLwjglNatives)).get()
 
 dependencies {
     api project(':renderer-api')

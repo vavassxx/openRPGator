@@ -1,6 +1,7 @@
 plugins { id 'application' }
 dependencies {
     implementation project(':dedicated-server')
+    implementation project(':engine-runtime')
     implementation project(':engine-map')
 }
 application { mainClass = 'rpg.engine.editor.server.ServerAdminMain' }
