@@ -172,10 +172,10 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
                 renderer.setSpriteImages(pakAssets.spriteImages(), pakAssets.spriteKeys());
             }
 
-            int w = renderer.framebufferWidth(), h = renderer.framebufferHeight();
-            if (w <= 0 || h <= 0) {
-                // Minimized on Windows reports a 0x0 framebuffer; skip rendering until restored.
-                try { Thread.sleep(16); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+            int w = renderer.windowWidth(), h = renderer.windowHeight();
+            if (w <= 0 || h <= 0 || renderer.framebufferWidth() <= 0 || renderer.framebufferHeight() <= 0) {
+                // Minimized on Windows reports a 0x0 window/framebuffer; wait for events until restored.
+                renderer.waitEventsTimeout(0.05);
                 continue;
             }
 
@@ -563,8 +563,8 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
             addToast("Camera follow: " + (cameraFollow ? "ON" : "OFF"));
         }
 
-        // ESC → back to menu
-        if (renderer.keyDown(LwjglRenderer.KEY_ESCAPE)) {
+        // ESC → close dialog first, or return to menu (edge-triggered so one press never does both)
+        if (renderer.keyPressed(LwjglRenderer.KEY_ESCAPE)) {
             if (activeDialog != null) { activeDialog = null; }
             else { screen = Screen.MENU; session.disconnect(); connected = false; statusText = "Offline"; return; }
         }
@@ -644,8 +644,13 @@ public final class DesktopClientMain implements DesktopClientSession.Listener {
                     renderer.tile(x, y, netMap.tiles()[y * netMap.width() + x]);
         }
 
-        // Entities from snapshots — sprites are addressed by name ("player", prefab, ...)
-        for (Snapshot.EntityState e : snap.entities()) {
+        // Entities from snapshots — depth-sorted along the isometric screen Y axis (x + y)
+        // so foreground objects occlude entities standing behind them.
+        List<Snapshot.EntityState> sorted = new ArrayList<>(snap.entities());
+        sorted.sort(Comparator.comparingDouble((Snapshot.EntityState e) -> e.x() + e.y())
+                .thenComparingDouble(Snapshot.EntityState::elevation)
+                .thenComparingLong(Snapshot.EntityState::id));
+        for (Snapshot.EntityState e : sorted) {
             renderer.sprite(e.x(), e.y(), e.elevation(), e.sprite(), e.scale());
         }
 

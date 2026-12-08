@@ -20,7 +20,11 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * LWJGL/GLFW immediate-mode renderer with dynamic window sizing,
@@ -51,18 +55,31 @@ public final class LwjglRenderer implements Renderer {
     private volatile boolean closed;
     private int fbw = 1280, fbh = 720;
     private int winW = 1280, winH = 720;
+    private int logicalW = 1280, logicalH = 720;
 
     private double camX, camY;
     private double zoom = 1.0;
 
     // ── Pak-backed textures (tiles by map tile id; sprites keyed by sprite name) ──
+    private static final int MAX_TEXT_CACHE = 512;
     private int[] tileTex = new int[0];
     private int[] spriteTex = new int[0];
     private int[] spriteTexW = new int[0];
     private int[] spriteTexH = new int[0];
     private Map<String, Integer> spriteIndex = new HashMap<>();
-    private final Map<String, Font> uiFonts = new HashMap<>();
-    private final Map<String, TextTexture> textCache = new HashMap<>();
+    private final Map<String, Font> uiFonts = new ConcurrentHashMap<>();
+    private final Queue<String> invalidatedFonts = new ConcurrentLinkedQueue<>();
+    private final Map<String, TextTexture> textCache = new LinkedHashMap<>(256, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, TextTexture> eldest) {
+            if (size() > MAX_TEXT_CACHE) {
+                glDeleteTextures(eldest.getValue().tex());
+                return true;
+            }
+            return false;
+        }
+    };
+    private final BufferedImage metricsImage = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+    private final Graphics2D metricsGraphics = metricsImage.createGraphics();
     private record TextTexture(int tex, int width, int height) {}
 
     private GLFWWindowSizeCallback winSizeCb;
@@ -121,7 +138,11 @@ public final class LwjglRenderer implements Renderer {
         glfwSetKeyCallback(window, keyCb);
 
         charCb = GLFWCharCallback.create((win, codepoint) -> {
-            if (codepoint >= 32 && codepoint < 127) pendingChar = codepoint;
+            if ((codepoint >= 32 && codepoint < 127)
+                    || (codepoint >= 0x0410 && codepoint <= 0x044F)
+                    || codepoint == 0x0401 || codepoint == 0x0451) {
+                pendingChar = codepoint;
+            }
         });
         glfwSetCharCallback(window, charCb);
 
@@ -135,15 +156,9 @@ public final class LwjglRenderer implements Renderer {
         glfwSetMouseButtonCallback(window, mouseBtnCb);
 
         cursorPosCb = GLFWCursorPosCallback.create((win, x, y) -> {
-            // Convert GLFW window screen coordinates to OpenGL framebuffer pixels so
-            // UI hit-testing stays accurate on Windows/macOS HiDPI (125%/150%/200%) displays.
-            if (winW > 0 && winH > 0 && fbw > 0 && fbh > 0) {
-                mouseX = x * ((double) fbw / winW);
-                mouseY = y * ((double) fbh / winH);
-            } else {
-                mouseX = x;
-                mouseY = y;
-            }
+            // GLFW reports cursor position in logical window coordinates, matching glOrtho(0, winW, winH, 0).
+            mouseX = x;
+            mouseY = y;
         });
         glfwSetCursorPosCallback(window, cursorPosCb);
 
@@ -168,19 +183,28 @@ public final class LwjglRenderer implements Renderer {
         if (!closed) glfwPollEvents();
     }
 
+    /** Blocks briefly for OS/window events (e.g. while minimized on Windows) without busy-spinning. */
+    public void waitEventsTimeout(double seconds) {
+        if (!closed) glfwWaitEventsTimeout(seconds);
+    }
+
     private String title = "";
     public void setTitle(String t) { if (!t.equals(title)) { title = t; glfwSetWindowTitle(window, t); } }
 
     @Override public void begin(int width, int height) {
-        fbw = width; fbh = height;
-        glViewport(0, 0, width, height);
+        logicalW = Math.max(1, width);
+        logicalH = Math.max(1, height);
+        int vpW = fbw > 0 ? fbw : logicalW;
+        int vpH = fbh > 0 ? fbh : logicalH;
+        glViewport(0, 0, vpW, vpH);
         glClearColor(0.06f, 0.06f, 0.07f, 1f);
         glClear(GL_COLOR_BUFFER_BIT);
         glMatrixMode(GL_PROJECTION);
         glLoadIdentity();
-        glOrtho(0, width, height, 0, -1, 1);
+        glOrtho(0, logicalW, logicalH, 0, -1, 1);
         glMatrixMode(GL_MODELVIEW);
         glLoadIdentity();
+        flushInvalidatedFonts();
     }
 
     @Override public void end() { glfwSwapBuffers(window); }
@@ -188,6 +212,13 @@ public final class LwjglRenderer implements Renderer {
     @Override public void close() {
         if (closed) return;
         closed = true;
+        deleteTextures(tileTex);
+        deleteTextures(spriteTex);
+        tileTex = new int[0];
+        spriteTex = new int[0];
+        for (TextTexture tt : textCache.values()) glDeleteTextures(tt.tex());
+        textCache.clear();
+        metricsGraphics.dispose();
         if (keyCb != null) keyCb.free();
         if (charCb != null) charCb.free();
         if (winSizeCb != null) winSizeCb.free();
@@ -207,7 +238,7 @@ public final class LwjglRenderer implements Renderer {
     public void applyCamera() {
         double camSx = (camX - camY) * TILE_HW * zoom;
         double camSy = (camX + camY) * TILE_HH * zoom;
-        glTranslated(fbw * 0.5 - camSx, fbh * 0.33 - camSy, 0);
+        glTranslated(logicalW * 0.5 - camSx, logicalH * 0.33 - camSy, 0);
     }
 
     /** Resets the modelview to identity so screen-space HUD can be drawn after applyCamera. */
@@ -218,14 +249,34 @@ public final class LwjglRenderer implements Renderer {
 
     // ── Renderer interface ────────────────────────────────────────
 
-    /** Installs a server-provided TTF/OTF for custom UI text. */
+    /** Installs a server-provided TTF/OTF for custom UI text (safe to call from the network thread). */
     public void setUiFont(String name, byte[] data) {
         if (name == null || data == null || data.length == 0) return;
         try {
             Font f = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(data));
             uiFonts.put(name, f);
-            textCache.entrySet().removeIf(e -> e.getKey().startsWith(name + "\u0000"));
+            invalidatedFonts.add(name);
         } catch (Exception e) { throw new IllegalArgumentException("Invalid font " + name, e); }
+    }
+
+    private void flushInvalidatedFonts() {
+        String name;
+        while ((name = invalidatedFonts.poll()) != null) {
+            String prefix = name + "\u0000";
+            var it = textCache.entrySet().iterator();
+            while (it.hasNext()) {
+                var e = it.next();
+                if (e.getKey().startsWith(prefix)) {
+                    glDeleteTextures(e.getValue().tex());
+                    it.remove();
+                }
+            }
+        }
+    }
+
+    private static void deleteTextures(int[] ids) {
+        if (ids == null) return;
+        for (int id : ids) if (id != 0) glDeleteTextures(id);
     }
 
     public void textWithFont(String fontName, double x, double y, String text, int scale, float r, float g, float b) {
@@ -236,36 +287,54 @@ public final class LwjglRenderer implements Renderer {
         TextTexture tt = textCache.get(key);
         if (tt == null) {
             Font f = base.deriveFont((float)pxSize);
-            BufferedImage probe = new BufferedImage(4,4,BufferedImage.TYPE_INT_ARGB);
-            Graphics2D g2 = probe.createGraphics(); g2.setFont(f); var fm=g2.getFontMetrics();
-            int w=Math.max(1,fm.stringWidth(text)+4), h=Math.max(1,fm.getHeight()+4); g2.dispose();
-            BufferedImage img = new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);
-            g2=img.createGraphics(); g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            g2.setFont(f); g2.setColor(new Color(Math.round(r*255),Math.round(g*255),Math.round(b*255),255));
-            g2.drawString(text,2,2+g2.getFontMetrics().getAscent()); g2.dispose();
-            int tex=glGenTextures(); glBindTexture(GL_TEXTURE_2D,tex); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
-            ByteBuffer buf=BufferUtils.createByteBuffer(w*h*4); int[] pixels=new int[w*h]; img.getRGB(0,0,w,h,pixels,0,w);
-            for(int v:pixels){buf.put((byte)((v>>16)&255)).put((byte)((v>>8)&255)).put((byte)(v&255)).put((byte)((v>>24)&255));} buf.flip();
-            glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,buf); glBindTexture(GL_TEXTURE_2D,0);
-            tt=new TextTexture(tex,w,h); textCache.put(key,tt);
+            metricsGraphics.setFont(f);
+            var fm = metricsGraphics.getFontMetrics();
+            int w = Math.max(1, fm.stringWidth(text) + 4), h = Math.max(1, fm.getHeight() + 4);
+            BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g2 = img.createGraphics();
+            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g2.setFont(f);
+            g2.setColor(new Color(Math.round(r*255), Math.round(g*255), Math.round(b*255), 255));
+            g2.drawString(text, 2, 2 + g2.getFontMetrics().getAscent());
+            g2.dispose();
+            int tex = glGenTextures();
+            glBindTexture(GL_TEXTURE_2D, tex);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            ByteBuffer buf = BufferUtils.createByteBuffer(w * h * 4);
+            int[] pixels = new int[w * h];
+            img.getRGB(0, 0, w, h, pixels, 0, w);
+            for (int v : pixels) {
+                buf.put((byte)((v >> 16) & 255)).put((byte)((v >> 8) & 255)).put((byte)(v & 255)).put((byte)((v >> 24) & 255));
+            }
+            buf.flip();
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, buf);
+            glBindTexture(GL_TEXTURE_2D, 0);
+            tt = new TextTexture(tex, w, h);
+            textCache.put(key, tt);
         }
-        glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D,tt.tex()); glColor4f(1,1,1,1);
-        glBegin(GL_QUADS); glTexCoord2f(0,0);glVertex2d(x,y); glTexCoord2f(1,0);glVertex2d(x+tt.width(),y); glTexCoord2f(1,1);glVertex2d(x+tt.width(),y+tt.height()); glTexCoord2f(0,1);glVertex2d(x,y+tt.height()); glEnd(); glBindTexture(GL_TEXTURE_2D,0); glDisable(GL_TEXTURE_2D);
+        glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, tt.tex()); glColor4f(1, 1, 1, 1);
+        glBegin(GL_QUADS); glTexCoord2f(0, 0); glVertex2d(x, y); glTexCoord2f(1, 0); glVertex2d(x + tt.width(), y); glTexCoord2f(1, 1); glVertex2d(x + tt.width(), y + tt.height()); glTexCoord2f(0, 1); glVertex2d(x, y + tt.height()); glEnd(); glBindTexture(GL_TEXTURE_2D, 0); glDisable(GL_TEXTURE_2D);
     }
 
     public double textWidthWithFont(String fontName, String text, int scale) {
-        Font f=uiFonts.get(fontName); if(f==null)return textWidth(text,scale);
-        BufferedImage img=new BufferedImage(1,1,BufferedImage.TYPE_INT_ARGB); Graphics2D g=img.createGraphics(); g.setFont(f.deriveFont((float)Math.max(1,scale*8))); int w=g.getFontMetrics().stringWidth(text); g.dispose(); return w;
+        Font f = uiFonts.get(fontName);
+        if (f == null) return textWidth(text, scale);
+        metricsGraphics.setFont(f.deriveFont((float) Math.max(1, scale * 8)));
+        return metricsGraphics.getFontMetrics().stringWidth(text);
     }
 
     /** Uploads pak tile rasters as GL textures; indexes match the tile ids in the map. */
     public void setTileImages(PakImage[] images) {
+        deleteTextures(tileTex);
         tileTex = upload(images);
     }
 
     /** Uploads pak sprite rasters as GL textures, keyed by sprite name (see {@code sprite(*)}). */
     public void setSpriteImages(PakImage[] images, String[] keys) {
         int n = images.length;
+        deleteTextures(spriteTex);
         spriteTex = upload(images);
         spriteTexW = new int[n];
         spriteTexH = new int[n];
@@ -314,9 +383,9 @@ public final class LwjglRenderer implements Renderer {
             glColor3f(1f, 1f, 1f);
             glBegin(GL_QUADS);
             glTexCoord2f(0.5f, 1f); glVertex2d(sx, sy);
-            glTexCoord2f(1f, 0f);   glVertex2d(sx + hw, sy + hh);
+            glTexCoord2f(1f, 0.5f); glVertex2d(sx + hw, sy + hh);
             glTexCoord2f(0.5f, 0f); glVertex2d(sx, sy + hh * 2);
-            glTexCoord2f(0f, 0f);   glVertex2d(sx - hw, sy + hh);
+            glTexCoord2f(0f, 0.5f); glVertex2d(sx - hw, sy + hh);
             glEnd();
             glDisable(GL_TEXTURE_2D);
         } else {
@@ -491,6 +560,8 @@ public final class LwjglRenderer implements Renderer {
     public boolean isFocused() { return glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE; }
     public int framebufferWidth() { return fbw; }
     public int framebufferHeight() { return fbh; }
+    public int windowWidth() { return winW; }
+    public int windowHeight() { return winH; }
 
     /** Returns the GLFW window handle (for external cursor configuration if needed). */
     public long windowHandle() { return window; }

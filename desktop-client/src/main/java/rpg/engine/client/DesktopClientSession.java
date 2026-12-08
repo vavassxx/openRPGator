@@ -22,6 +22,7 @@ final class DesktopClientSession {
         void onMap(MapPacket m);
         void onScript(Script s);
         void onFont(Font f);
+        default void onData(DataPacket data) {}
         void onStatus(String s);
         void onPakStart(long totalBytes);            // total pak bytes expected (0 = none)
         void onPakProgress(long received, long totalBytes);
@@ -91,6 +92,7 @@ final class DesktopClientSession {
                         case MapPacket m -> listener.onMap(m);
                         case Script sc -> listener.onScript(sc);
                         case Font f -> listener.onFont(f);
+                        case DataPacket dp -> listener.onData(dp);
                         // legacy push-UI packets, kept for compatibility with older servers
                         case Notify n -> listener.onUi(UiLayout.notify(n.text()));
                         case Dialog d -> listener.onUi(UiLayout.dialog(d.dialogId(), d.text(), d.choices()));
