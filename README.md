@@ -24,7 +24,7 @@ gradle :desktop-client:installDist
 ./desktop-client/build/install/desktop-client/bin/desktop-client
 ```
 
-For Android build instructions, shared data paths, and editor startup, see [Getting started](docs/getting-started.md).
+For Windows `.exe` bundles and PowerShell build instructions, see [Windows guide](docs/windows.md). For Android build instructions, shared data paths, and editor startup, see [Getting started](docs/getting-started.md).
 
 ## Regions and portals
 
@@ -35,6 +35,7 @@ See [Region architecture](docs/regions.md), [Lua API](docs/scripting.md), and th
 ## Project documentation
 
 - [Getting started](docs/getting-started.md) — build, run, data directories, and tools.
+- [Windows guide](docs/windows.md) — Windows `.exe` bundles, portable builds, and troubleshooting.
 - [Architecture](docs/architecture.md) — modules, simulation, networking, and rendering.
 - [Lua scripting API](docs/scripting.md) — host API and restricted client UI scripts.
 - [Regions](docs/regions.md) — catalog loading, portals, and migration boundaries.
