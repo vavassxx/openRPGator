@@ -118,16 +118,33 @@ public final class ServerAdminFrame extends JFrame {
     }
 
     private void refresh() {
-        Path dataDir = Path.of(dataDirField.getText());
+        Path dataDir;
+        try {
+            String raw = dataDirField.getText().trim();
+            dataDir = raw.isEmpty() ? DataDir.root() : Path.of(raw);
+        } catch (InvalidPathException e) {
+            hostInfo.setText("invalid data directory");
+            log("Invalid data directory: " + e.getMessage());
+            return;
+        }
         Path hostDir = dataDir.resolve("host");
+        java.util.List<Path> regions = DataDir.listIn(hostDir.resolve("regions"), ".rmap");
         java.util.List<Path> maps = DataDir.listIn(hostDir, ".rmap");
         java.util.List<Path> paks = DataDir.listIn(hostDir, ".pak");
-        String map = maps.isEmpty() ? "no map" : maps.get(0).getFileName().toString();
-        if (maps.size() > 1) map += " (+" + (maps.size() - 1) + " more)";
-        hostInfo.setText("map: " + map + "   ·   packs: " + paks.size()
+        String worldDesc;
+        if (!regions.isEmpty()) {
+            worldDesc = regions.size() + " region(s)";
+        } else if (maps.isEmpty()) {
+            worldDesc = "no map";
+        } else {
+            worldDesc = maps.get(0).getFileName().toString()
+                    + (maps.size() > 1 ? " (+" + (maps.size() - 1) + " more)" : "");
+        }
+        hostInfo.setText("world: " + worldDesc + "   ·   packs: " + paks.size()
                 + "   ·   scripts: auto (next to map)");
         log("Data dir: " + dataDir + "   host: " + hostDir);
-        log("Maps: " + maps.stream().map(p -> p.getFileName().toString()).toList()
+        log("Regions: " + regions.stream().map(p -> p.getFileName().toString()).toList()
+                + "   Maps: " + maps.stream().map(p -> p.getFileName().toString()).toList()
                 + "   Packs: " + paks.stream().map(p -> p.getFileName().toString()).toList());
     }
 
@@ -168,7 +185,10 @@ public final class ServerAdminFrame extends JFrame {
             host = null;
             return;
         }
-        if (cfg.map() != null && Files.isRegularFile(cfg.map())) {
+        int loadedRegions = host.regions().ids().size();
+        if (loadedRegions > 1 || (loadedRegions == 1 && (cfg.map() == null || !Files.isRegularFile(cfg.map())))) {
+            hostInfo.setText(loadedRegions + " region(s): " + String.join(", ", host.regions().ids()));
+        } else if (cfg.map() != null && Files.isRegularFile(cfg.map())) {
             try {
                 RMap m = RMapIO.read(cfg.map());
                 hostInfo.setText(m.name() + " " + m.width() + "×" + m.height()
@@ -205,6 +225,7 @@ public final class ServerAdminFrame extends JFrame {
 
     private void saveConfig() {
         try {
+            Files.createDirectories(CONFIG_FILE.getParent());
             Properties p = new Properties();
             p.setProperty("data", dataDirField.getText().trim());
             p.setProperty("port", String.valueOf(portSpinner.getValue()));

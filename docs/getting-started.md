@@ -13,6 +13,11 @@
 
     gradle build            # full build: desktop/server modules + Android APK + lint
     gradle test             # JVM module unit tests (engine-map/network/runtime/script/world, pak)
+    gradle test -PskipAndroid  # desktop/server unit tests without Android SDK
+
+On Windows, LWJGL natives (`natives-windows` / `natives-windows-arm64`) are auto-detected, and
+`scripts\build-windows.ps1` produces both a portable JVM `.zip` and a self-contained `.exe` bundle
+via `jpackage`. See [Windows guide](windows.md) for details.
 
 The Android debug APK lands at `android-client/build/outputs/apk/debug/android-client-debug.apk`.
 

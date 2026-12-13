@@ -1,8 +1,14 @@
 pluginManagement {
     repositories {
-        google()
         mavenCentral()
         gradlePluginPortal()
+        google {
+            content {
+                includeGroupByRegex('com\\.android.*')
+                includeGroupByRegex('com\\.google.*')
+                includeGroupByRegex('androidx.*')
+            }
+        }
     }
 }
 
@@ -10,14 +16,21 @@ plugins {
     id 'org.gradle.toolchains.foojay-resolver-convention' version '0.8.0'
 }
 
-
-
 dependencyResolutionManagement {
     repositories {
-        google()
         mavenCentral()
+        google {
+            content {
+                includeGroupByRegex('com\\.android.*')
+                includeGroupByRegex('com\\.google.*')
+                includeGroupByRegex('androidx.*')
+            }
+        }
     }
 }
 
 rootProject.name='openRPGator'
-include 'engine-core','engine-world','engine-map','engine-script','engine-network','engine-runtime','pak','renderer-api','renderer-desktop','dedicated-server','server-admin','map-editor','script-editor','desktop-client','android-client'
+include 'engine-core','engine-world','engine-map','engine-script','engine-network','engine-runtime','pak','renderer-api','renderer-desktop','dedicated-server','server-admin','map-editor','script-editor','desktop-client'
+if (!providers.gradleProperty('skipAndroid').isPresent()) {
+    include 'android-client'
+}

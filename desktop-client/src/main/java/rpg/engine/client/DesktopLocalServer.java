@@ -46,6 +46,12 @@ final class DesktopLocalServer {
         return maps.isEmpty() ? null : maps.get(0);
     }
 
+    /** Number of {@code *.rmap} region files under {@code data/host/regions}, or 0 when absent. */
+    int regionCount() {
+        if (hostDir == null) return 0;
+        return DataDir.listIn(hostDir.resolve("regions"), ".rmap").size();
+    }
+
     /** Starts the server from the host folder configured via {@link #setHostDir}. */
     synchronized void start(int port) throws IOException {
         Path dataDir = hostDir != null ? hostDir.getParent() : DataDir.root();

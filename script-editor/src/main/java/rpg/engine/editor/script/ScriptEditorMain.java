@@ -12,6 +12,8 @@ import java.awt.*; import java.io.File; import java.io.IOException; import java.
  */
 public final class ScriptEditorMain {
     public static void main(String[] args) {
+        try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); } catch (Exception ignored) {}
+        try { DataDir.ensure(); } catch (IOException ignored) {}
         SwingUtilities.invokeLater(() -> new ScriptEditorMain().show());
     }
 

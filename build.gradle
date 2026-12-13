@@ -2,8 +2,14 @@ allprojects {
     group = 'rpg.engine'
     version = '0.5.0'
     repositories {
-        google()
         mavenCentral()
+        google {
+            content {
+                includeGroupByRegex('com\\.android.*')
+                includeGroupByRegex('com\\.google.*')
+                includeGroupByRegex('androidx.*')
+            }
+        }
     }
 }
 
@@ -13,7 +19,40 @@ subprojects {
         def jvmLevel = project.hasProperty('androidBuild') ? 17 : 21
         java { toolchain { languageVersion = JavaLanguageVersion.of(jvmLevel) } }
         tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
-        dependencies { testImplementation 'org.junit.jupiter:junit-jupiter:5.11.0' }
-        tasks.withType(Test).configureEach { useJUnitPlatform() }
+        dependencies {
+            testImplementation 'org.junit.jupiter:junit-jupiter:5.11.0'
+            testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+        }
+        tasks.withType(Test).configureEach {
+            useJUnitPlatform()
+            systemProperty 'file.encoding', 'UTF-8'
+        }
+        pluginManager.withPlugin('application') {
+            application {
+                applicationDefaultJvmArgs = [
+                    '-Dfile.encoding=UTF-8',
+                    '-Dstdout.encoding=UTF-8',
+                    '-Dstderr.encoding=UTF-8'
+                ]
+            }
+        }
     }
+}
+
+tasks.register('packageWindows', Exec) {
+    group = 'distribution'
+    description = 'Builds Windows portable (.zip) and native (.exe) distributions via scripts/build-windows.ps1'
+    doFirst {
+        if (!System.getProperty('os.name', '').toLowerCase(Locale.ROOT).contains('win')) {
+            throw new GradleException('packageWindows must be run on Windows.')
+        }
+    }
+    def arch = providers.gradleProperty('windowsArch').orElse('x86_64').get()
+    def portableOnly = providers.gradleProperty('portableOnly').isPresent()
+    def skipTests = providers.gradleProperty('skipTests').isPresent()
+    def cmd = ['powershell', '-ExecutionPolicy', 'Bypass', '-File',
+               file('scripts/build-windows.ps1').absolutePath, '-Arch', arch]
+    if (portableOnly) cmd << '-PortableOnly'
+    if (skipTests) cmd << '-SkipTests'
+    commandLine cmd
 }
